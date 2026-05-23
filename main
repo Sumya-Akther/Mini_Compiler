@@ -1,0 +1,290 @@
+from dataclasses import dataclass
+import re
+
+# ==========================================
+# TOPIC 1 & 2: LEXICAL ANALYSIS & SYMBOL TABLE
+# ==========================================
+KEYWORDS = {'int': 'INT', 'if': 'IF', 'else': 'ELSE', 'while': 'WHILE', 'return': 'RETURN'}
+SINGLE_OPS = {'+': 'PLUS', '-': 'MINUS', '*': 'MUL', '/': 'DIV', '=': 'ASSIGN', '<': 'LT', '>': 'GT', '(': 'LPAREN', ')': 'RPAREN', '{': 'LBRACE', '}': 'RBRACE', ';': 'SEMI'}
+DOUBLE_OPS = {'==': 'EQ', '!=': 'NE', '<=': 'LE', '>=': 'GE'}
+
+@dataclass
+class Token:
+    type: str
+    value: any
+    line: int
+
+def take_multiline_input(default_code):
+    print("\nEnter your source code (type 'END' on new line to finish):")
+    print("-"*40)
+    lines = []
+    while True:
+        line = input()
+        if line.strip().upper() == 'END': break
+        lines.append(line)
+    code = '\n'.join(lines)
+    if not code.strip():
+        code = default_code
+        print(f"\nUsing sample code:\n{code}\n")
+    return code
+
+def run_lexical():
+    print("\n" + "="*60 + "\nTOPIC 1: LEXICAL ANALYSIS\n" + "="*60)
+    code = take_multiline_input("int x = 10;\nif (x < 20) {\n    x = x + 1;\n}")
+
+    tokens = []
+    for i, line in enumerate(code.split('\n'), 1):
+        for m in re.finditer(r'==|!=|<=|>=|[a-zA-Z_][a-zA-Z0-9_]*|\d+|[-+*/=<>;(){}]', line):
+            val = m.group()
+            if val in KEYWORDS: t_type = KEYWORDS[val]
+            elif val in DOUBLE_OPS: t_type = DOUBLE_OPS[val]
+            elif val in SINGLE_OPS: t_type = SINGLE_OPS[val]
+            elif val.isdigit(): t_type = 'NUM'; val = int(val)
+            else: t_type = 'ID'
+            tokens.append(Token(t_type, val, i))
+    tokens.append(Token('END', None, tokens[-1].line if tokens else 1))
+
+    print("\n" + "-"*40 + "\nTOKENS GENERATED:\n" + "-"*40)
+    print(f"{'Type':<20} {'Value':<15} {'Line'}\n" + "-"*40)
+    for t in tokens[:-1]:
+        print(f"{t.type:<20} {str(t.value):<15} {t.line}")
+    print(f"\nTotal tokens generated: {len(tokens)-1}")
+
+def run_symbol_table():
+    print("\n" + "="*60 + "\nTOPIC 2: SYMBOL TABLE\n" + "="*60)
+    code = take_multiline_input("int a; int b = 20; int total; total = a + b;")
+
+    variables = {}
+    for i, line in enumerate(code.split('\n'), 1):
+        declarations = re.findall(r'int\s+([^;]+)', line)
+        for dec in declarations:
+            for part in dec.split(','):
+                name = part.split('=')[0].strip()
+                if name and not name.startswith(('if', 'while', 'return', 'else')):
+                    variables[name] = i
+
+    print("\n" + "-"*40 + "\nSYMBOL TABLE:\n" + "-"*40)
+    print(f"{'Variable Name':<15} {'Line Number':<10} {'Type'}\n" + "-"*40)
+    for name, line in sorted(variables.items()):
+        print(f"{name:<15} {line:<10} int")
+    print(f"\nTotal variables declared: {len(variables)}")
+
+# ==========================================
+# TOPIC 3 & 4: LEFT RECURSION & LEFT FACTORING
+# ==========================================
+def parse_grammar():
+    lines = []
+    while True:
+        line = input()
+        if line.strip().upper() == 'END': break
+        if line.strip(): lines.append(line)
+    if not lines:
+        lines = ["E → E + T | E - T | T", "T → T * F | T / F | F", "F → ( E ) | id | num"]
+        print("\nUsing default grammar:")
+        for l in lines: print(f"  {l}")
+
+    grammar = {}
+    for line in lines:
+        arrow = '→' if '→' in line else '->'
+        lhs, rhs = line.split(arrow)
+        grammar[lhs.strip()] = [r.strip().split() for r in rhs.split('|')]
+    return grammar
+
+def find_common_prefix(prods):
+    if not prods: return []
+    min_len = min(len(p) for p in prods)
+    prefix = []
+    for i in range(min_len):
+        current = prods[0][i]
+        if all(p[i] == current for p in prods):
+            prefix.append(current)
+        else:
+            break
+    return prefix
+
+def run_grammar_tools():
+    print("\n" + "="*60 + "\nTOPIC 3 & 4: LEFT RECURSION & LEFT FACTORING\n" + "="*60 + "\n" + "-"*40)
+    print("Enter your grammar (type 'END' on new line to finish):\nExample: E → E + T | T\n" + "-"*40)
+    grammar = parse_grammar()
+
+    print("\n" + "="*60 + "\nORIGINAL GRAMMAR:\n" + "="*60)
+    for nt, prods in grammar.items():
+        for p in prods: print(f"  {nt} → {' '.join(p)}")
+
+    # Left Recursion Removal
+    print("\n" + "="*60 + "\nLEFT RECURSION CHECK:\n" + "="*60)
+    new_grammar = {}
+    for nt, prods in grammar.items():
+        alpha = [p[1:] for p in prods if p and p[0] == nt]
+        beta = [p for p in prods if not p or p[0] != nt]
+        if alpha:
+            nt_p = nt + "'"
+            new_grammar[nt] = [b + [nt_p] for b in beta]
+            new_grammar[nt_p] = [a + [nt_p] for a in alpha] + [['ε']]
+        else:
+            new_grammar[nt] = prods
+
+    for nt, prods in new_grammar.items():
+        for p in prods: print(f"  {nt} → {' '.join(p)}")
+
+    # Left Factoring
+    print("\n" + "="*60 + "\nLEFT FACTORING CHECK:\n" + "="*60)
+    factored = {}
+    for nt, prods in new_grammar.items():
+        groups = {}
+        for p in prods:
+            if p: groups.setdefault(p[0], []).append(p)
+            else: groups.setdefault('ε', []).append(['ε'])
+
+        new_prods = []
+        for first, gps in groups.items():
+            if len(gps) > 1 and first != 'ε':
+                com_prefix = find_common_prefix(gps)
+                nt_f = nt + "_factor"
+                new_prods.append(com_prefix + [nt_f])
+
+                suffixes = []
+                for g in gps:
+                    suff = g[len(com_prefix):]
+                    suffixes.append(suff if suff else ['ε'])
+                factored[nt_f] = suffixes
+            else:
+                new_prods.extend(gps)
+        factored[nt] = new_prods
+
+    print("\n Grammar after Left Factoring:")
+    for nt, prods in factored.items():
+        for p in prods: print(f"  {nt} → {' '.join(p)}")
+
+# ==========================================
+# TOPIC 5: THREE ADDRESS CODE (TAC)
+# ==========================================
+class TACGen:
+    def __init__(self): self.t, self.l, self.tac = 0, 0, []
+    def new_t(self): self.t += 1; return f"t{self.t}"
+    def new_l(self): self.l += 1; return f"L{self.l}"
+
+    def run(self):
+        print("\n" + "="*60 + "\nTOPIC 5: THREE ADDRESS CODE GENERATION\n" + "="*60)
+        code = take_multiline_input("a = b + c - d * 7")
+
+        for line in code.split('\n'):
+            line = line.strip().rstrip(';')
+            if not line: continue
+
+            if line.startswith(('if', 'while')):
+                is_while = line.startswith('while')
+                cond = line[line.find('(')+1:line.find(')')].split()
+                lbl_start, lbl_end = self.new_l(), self.new_l()
+
+                if is_while: self.tac.append(f"{lbl_start}:")
+                t = self.new_t()
+                self.tac.append(f"{t} = {cond[0]} {cond[1]} {cond[2]}")
+                self.tac.append(f"if {t} == 0 goto {lbl_end}")
+                if not is_while: self.tac.append(f"goto {self.new_l()}\n{lbl_start}:")
+                self.tac.append(f"{lbl_end}:")
+            elif '=' in line:
+                target, expr = line.split('=')
+                tokens = re.findall(r'[a-zA-Z0-9]+|[-+*/]', expr)
+                for op_group in [['*', '/'], ['+', '-']]:
+                    i = 0
+                    while i < len(tokens):
+                        if tokens[i] in op_group:
+                            t = self.new_t()
+                            self.tac.append(f"{t} = {tokens[i-1]} {tokens[i]} {tokens[i+1]}")
+                            tokens[i-1:i+2] = [t]
+                            i -= 1
+                        i += 1
+                self.tac.append(f"{target.strip()} = {tokens[0]}")
+            else:
+                self.tac.append(line)
+
+        print("\n" + "-"*40 + "\nTHREE ADDRESS CODE:\n" + "-"*40)
+        for idx, ins in enumerate(self.tac): print(f"{idx:3}: {ins}")
+        print(f"\nTotal instructions: {len(self.tac)}")
+
+# ==========================================
+# TOPIC 6: FIRST & FOLLOW SETS
+# ==========================================
+def run_first_follow():
+    print("\n" + "="*60 + "\nTOPIC 6: FIRST AND FOLLOW SETS\n" + "="*60 + "\n FIRST Set:\n\n FOLLOW Set:\n\n" + "-"*40)
+    print("Enter your grammar (type 'END' on new line to finish):")
+    grammar = parse_grammar()
+
+    nt_set = set(grammar.keys())
+    t_set = {s for prods in grammar.values() for p in prods for s in p if s not in nt_set and s != 'ε'} | {'ε'}
+
+    first = {nt: set() for nt in nt_set}
+    changed = True
+    while changed:
+        changed = False
+        for nt, prods in grammar.items():
+            for p in prods:
+                for s in p:
+                    old_len = len(first[nt])
+                    if s == 'ε' or s in t_set: first[nt].add(s); break
+                    else:
+                        first[nt].update(first[s] - {'ε'})
+                        if 'ε' not in first[s]: break
+                else: first[nt].add('ε')
+                if len(first[nt]) > old_len: changed = True
+
+    follow = {nt: set() for nt in nt_set}
+    follow[list(grammar.keys())[0]].add('$')
+    changed = True
+    while changed:
+        changed = False
+        for nt, prods in grammar.items():
+            for p in prods:
+                for i, s in enumerate(p):
+                    if s in nt_set:
+                        old_len = len(follow[s])
+                        rest = p[i+1:]
+                        if not rest: follow[s].update(follow[nt])
+                        else:
+                            f_rest = set()
+                            for r in rest:
+                                if r in t_set: f_rest.add(r); break
+                                f_rest.update(first[r] - {'ε'})
+                                if 'ε' not in first[r]: break
+                            else: f_rest.add('ε')
+                            follow[s].update(f_rest - {'ε'})
+                            if 'ε' in f_rest: follow[s].update(follow[nt])
+                        if len(follow[s]) > old_len: changed = True
+
+    print("\n" + "="*60 + "\nRESULTS:\n" + "="*60 + "\n\n FIRST SETS:\n" + "-"*40)
+    for nt in sorted(nt_set): print(f"  FIRST({nt:4}) = {{ {', '.join(sorted(first[nt]))} }}")
+    print("\n FOLLOW SETS:\n" + "-"*40)
+    for nt in sorted(nt_set): print(f"  FOLLOW({nt:4}) = {{ {', '.join(sorted(follow[nt]))} }}")
+
+# ==========================================
+# MAIN MENU
+# ==========================================
+def main():
+    while True:
+        print("\n" + "="*60 + "\n                 COMPILER DESIGN PROJECT\n" + "="*60)
+        print("\n Available Topics:\n  ┌─────────────────────────────────────────────────────┐")
+        print("  │ 1. Lexical Analysis                                 │\n  │ 2. Symbol Table                                     │")
+        print("  │ 3. Left Recursion & Left Factoring                  │\n  │ 4. Three Address Code                               │")
+        print("  │ 5. First & Follow Sets                              │\n  │ 6. Run ALL Topics                                   │")
+        print("  │ 0. Exit                                             │\n  └─────────────────────────────────────────────────────┘")
+
+        choice = input("\n Select a topic (1-6): ").strip()
+        if choice == '1': run_lexical()
+        elif choice == '2': run_symbol_table()
+        elif choice == '3': run_grammar_tools()
+        elif choice == '4': TACGen().run()
+        elif choice == '5': run_first_follow()
+        elif choice == '6':
+            print("\n Running ALL Topics...")
+            run_lexical(); input("\n Press Enter to continue...")
+            run_symbol_table(); input("\n Press Enter to continue...")
+            run_grammar_tools(); input("\n Press Enter to continue...")
+            TACGen().run(); input("\n Press Enter to continue...")
+            run_first_follow()
+        elif choice == '0': break
+        else: print("\n Invalid choice! Please select 1-6")
+        input("\n Press Enter to continue...")
+
+if __name__ == "__main__":
+    main()
